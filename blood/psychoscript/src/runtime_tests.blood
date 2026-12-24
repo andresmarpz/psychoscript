@@ -798,3 +798,29 @@ return JSON.stringify({ pre, snaps, finalLen: out.length });
     }
 }
 
+test "runtime: rt_resume_call does not charge parked host-wait time to timeout_ms or slice_ms" {
+    provide { ps.NoHost, ps.InternalSecrets, ps.NoCodeStore, TrtSuspendOs, std.sys.Clock.Live } {
+        let flags: u32 = HOST_FLAG_ASYNC | HOST_FLAG_DURABLE
+        let rt: Runtime = rt_new()
+        let lim: VmLimits = diag_limits_default()
+        lim.has_timeout_ms = true
+        lim.timeout_ms = 250u64
+        lim.has_slice_ms = true
+        lim.slice_ms = 250u64
+        assert rt_set_limits(mut rt, lim) is .None
+        rt_register_host_fn(mut rt, "job", 1u32, flags, HOST_MIN_INDIRECT_FP, 0u64)
+        let src: str = """
+const v = await job("x");
+let s = 0;
+for (let i = 0; i < 5000; i++) s += i;
+return v + ":" + s;
+"""
+        let s1: OutcomeData = rt_eval_resumable_batch(mut rt, src)
+        assert s1.ok && rt.has_active_vm
+        let wait_until: u64 = std.sys.Clock.now() + 350_000_000u64
+        while std.sys.Clock.now() < wait_until { () }
+        let done: OutcomeData = rt_resume_call(mut rt, 1u64, false, "", "\"ok\"")
+        assert done.ok
+        assert done.value_json == "\"ok:12497500\""
+    }
+}
