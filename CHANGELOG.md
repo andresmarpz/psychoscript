@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Blood: a fatal limit (`timeout_ms`, `slice_ms`, `max_steps`, `max_heap_bytes`) hit during `rt_resume_call` (or while
+  converting a session's return value to JSON) now marks the session permanently failed, matching `rt_session_call`.
+  Later `rt_session_call`, `rt_resume_call`, and `rt_snapshot_to_bytes` calls now fail instead of continuing on the
+  aborted session VM. Ordinary exceptions thrown after a resume still keep the session alive.
+
 - Blood: `rt_resume_call` no longer charges the time a run spent waiting for a suspended host call to `timeout_ms` or
   `slice_ms`, so a late answer no longer stops the run with `TimeoutExceeded` / a slice failure. The program work done
   while settling the call (its promise jobs) is now charged instead of being dropped.
